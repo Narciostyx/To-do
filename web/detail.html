@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>To-do · 详细视图</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="detail">
+    <!-- 左侧：过滤 tabs + 列表 -->
+    <aside>
+        <button id="btn-back" title="返回简洁视图">← 简洁视图</button>
+        <div class="tabs">
+            <button data-filter="active" class="active">进行中</button>
+            <button data-filter="completed">已完成</button>
+            <button data-filter="overdue">已过期</button>
+            <button data-filter="all">全部</button>
+        </div>
+        <ul id="list"></ul>
+    </aside>
+
+    <!-- 右侧：编辑区（markdown 源码 + 预览） -->
+    <main>
+        <input id="title" type="text" placeholder="事项名称">
+        <div class="meta">
+            <label>优先级
+                <input id="priority" type="range" min="0" max="5" step="1" value="0">
+                <span id="prioVal">0</span>
+            </label>
+            <label>截止时间
+                <input id="due" type="datetime-local">
+            </label>
+        </div>
+        <div class="editor-tabs">
+            <button id="tab-edit" class="active">编辑</button>
+            <button id="tab-prev">预览</button>
+        </div>
+        <textarea id="content" placeholder="支持 markdown：**粗体** *斜体* - 列表 - [ ] 任务 [链接](url)"></textarea>
+        <div id="preview" class="md-preview hidden"></div>
+        <div class="actions">
+            <button id="btn-save">保存</button>
+            <button id="btn-delete">删除</button>
+            <button id="btn-ack">确认过期</button>
+        </div>
+    </main>
+
+    <script src="js/app.js"></script>
+    <script>
+        "use strict";
+        const listEl = document.getElementById("list");
+        const titleEl = document.getElementById("title");
+        const prioEl = document.getElementById("priority");
+        const prioValEl = document.getElementById("prioVal");
+        const dueEl = document.getElementById("due");
+        const contentEl = document.getElementById("content");
+        const previewEl = document.getElementById("preview");
+        const btnAck = document.getElementById("btn-ack");
+
+        let currentId = "";       // 当前编辑的条目 id（空 = 新建）
+        let currentFilter = "active";
+
+        /* ---------- 列表 ---------- */
+        // 过滤 tab 切换
+        document.querySelectorAll(".tabs button").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                document.querySelectorAll(".tabs button").forEach((b) => b.classList.remove("active"));
+                btn.classList.add("active");
+                currentFilter = btn.dataset.filter;
+                send({ type: "list", filter: currentFilter });
+            });
+        });
+
+        // 返回简洁视图
+        document.getElementById("btn-back").addEventListener("click", () => {
+            send({ type: "switchView", view: "compact" });
+        });
+
+        // 点击圆圈 → 标记完成；点击其他 → 打开该条
+        listEl.addEventListener("click", (e) => {
+            if (e.target.closest(".done-btn")) {
+                const li = e.target.closest(".item");
+                if (li) send({ type: "toggleComplete", id: li.dataset.id });
+                return;
+            }
+            const li = e.target.closest(".item");
+            if (li) {
+                send({ type: "openItem", id: li.dataset.id });
+                li.classList.add("active");
+            }
+        });
+
+        /* ---------- 编辑区 ---------- */
+        // 从后端 item 填充表单
+        function fillForm(item) {
+            currentId = item ? item.id : "";
+            titleEl.value = item ? item.title || "" : "";
+            prioEl.value = item ? item.user_priority : 0;
+            prioValEl.textContent = prioEl.value;
+            dueEl.value = secondsToLocalInput(item ? item.due_at : 0);
+            contentEl.value = item ? item.content || "" : "";
+            switchEditor("edit");
+            // 过期未确认 → 显示"确认过期"按钮
+            btnAck.style.display = item && item.overdue ? "inline-block" : "none";
+        }
+
+        // 编辑 / 预览 切换
+        function switchEditor(mode) {
+            const edit = mode === "edit";
+            document.getElementById("tab-edit").classList.toggle("active", edit);
+            document.getElementById("tab-prev").classList.toggle("active", !edit);
+            contentEl.classList.toggle("hidden", !edit);
+            previewEl.classList.toggle("hidden", edit);
+            if (!edit) {
+                // 预览：请求后端渲染最新 markdown
+                send({ type: "renderMd", content: contentEl.value, id: currentId });
+            }
+        }
+        document.getElementById("tab-edit").addEventListener("click", () => switchEditor("edit"));
+        document.getElementById("tab-prev").addEventListener("click", () => switchEditor("prev"));
+
+        // 当前编辑的条目打包
+        function currentItem() {
+            return {
+                id: currentId,
+                title: titleEl.value.trim(),
+                content: contentEl.value,
+                user_priority: Number(prioEl.value),
+                due_at: localInputToSeconds(dueEl.value),
+            };
+        }
+
+        // 保存（新建/更新）
+        document.getElementById("btn-save").addEventListener("click", () => {
+            if (!titleEl.value.trim()) { titleEl.focus(); return; }
+            send({ type: "saveItem", item: currentItem() });
+        });
+        // 删除
+        document.getElementById("btn-delete").addEventListener("click", () => {
+            if (!currentId) return;
+            if (confirm("确定删除该事项？")) {
+                send({ type: "deleteItem", id: currentId });
+                currentId = "";
+                fillForm(null);
+            }
+        });
+        // 确认过期：取消置顶并从默认列表隐藏
+        btnAck.addEventListener("click", () => {
+            if (currentId) send({ type: "ackOverdue", id: currentId });
+        });
+
+        // 优先级滑块联动显示
+        prioEl.addEventListener("input", () => { prioValEl.textContent = prioEl.value; });
+
+        /* ---------- 消息处理 ---------- */
+        onMsg((msg) => {
+            if (msg.type === "view") {
+                // 视图初始化：若有目标条目 id（从简洁视图点进来）则等待 openItem
+            } else if (msg.type === "items") {
+                renderList(listEl, msg.items, "暂无事项");
+                // 若当前 tab 与推送的 filter 不符，重新拉取（后端默认推 active）
+                if (msg.filter !== currentFilter) {
+                    send({ type: "list", filter: currentFilter });
+                }
+            } else if (msg.type === "openItem") {
+                if (msg.item) fillForm(msg.item);
+                else fillForm(null);  // 新建（无目标条目）
+            } else if (msg.type === "renderMd") {
+                // 后端渲染 markdown 结果（预览）
+                previewEl.innerHTML = msg.html || "";
+            }
+        });
+    </script>
+</body>
+</html>

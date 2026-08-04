@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>To-do · 简洁视图</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="compact">
+    <header class="compact-header">
+        <span class="title">待办</span>
+        <button id="btn-new" title="新建事项">+</button>
+    </header>
+    <ul id="list"></ul>
+
+    <script src="js/app.js"></script>
+    <script>
+        "use strict";
+        const listEl = document.getElementById("list");
+
+        // 收到 C++ 推送
+        onMsg((msg) => {
+            if (msg.type === "items") {
+                renderList(listEl, msg.items, "暂无待办事项");
+            }
+        });
+
+        // 点击圆圈 → 标记完成；点击其他 → 切到详细视图打开该条
+        listEl.addEventListener("click", (e) => {
+            if (e.target.closest(".done-btn")) {
+                const li = e.target.closest(".item");
+                if (li) send({ type: "toggleComplete", id: li.dataset.id });
+                return;
+            }
+            const li = e.target.closest(".item");
+            if (li) send({ type: "openItem", id: li.dataset.id });
+        });
+
+        // 新建 → 详细视图空白表单
+        document.getElementById("btn-new").addEventListener("click", () => {
+            send({ type: "switchView", view: "detail" });
+        });
+    </script>
+</body>
+</html>
