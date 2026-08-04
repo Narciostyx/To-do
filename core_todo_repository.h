@@ -1,0 +1,159 @@
+#pragma once
+
+/*
+* 持久化保存文件，JSON文件读写、增删改查、过滤
+* 数据保存于%APPDATA%\To-do\data.json
+*/
+
+#include "stdafx.h"
+
+#include "core_todo_priority.h"
+
+namespace todo::core
+{
+	enum class kFilter { Active, Completed, Overdue, All };
+
+	class TodoRepository
+	{
+	public:
+		TodoRepository(const std::string& path):path_(path)
+		{
+			// 如果目标位置不存在数据文件，则创建一个空的文件
+			if (!std::filesystem::exists(path_))
+			{
+				std::ofstream datafile(path_);
+				datafile << "{}";
+				if (!datafile.is_open())
+					throw Error("无法在目标目录创建数据文件，请检查权限或重试");
+				datafile.close();
+			}
+			// 存在则验证数据文件是否为合法的json文件
+			else
+			{
+				std::ifstream datafile(path_);
+				if (!datafile.is_open())
+					throw Error("无法在目标目录读取数据文件，请检查权限或重试");
+				nlohmann::json js;
+				try { datafile >> js; }
+				catch (const std::exception& e)
+				{
+					std::string mes = e.what();
+					throw Error(mes);
+				}
+				if (!js.is_object())
+					throw Error("非法Json格式文件");
+				datafile.close();
+			}
+		}
+
+		bool load()
+		{
+			items_.clear();
+			std::ifstream datafile(path_);
+			
+			nlohmann::json v;
+			datafile >> v;
+
+			if (!v.contains("items") || !v["items"].is_array())return false;
+			for (const auto& content : v["items"])
+				items_.push_back(FromJson(content));
+
+			return true;
+			
+		}
+		bool save() const 
+		{
+			nlohmann::json v;
+			v["items"] = nlohmann::json::array();
+			for (const auto& item : items_)
+				v["items"].push_back(ToJson(item));
+
+			std::ofstream datafile(path_);
+			if (!datafile.is_open())
+				return false;
+			datafile << v;
+			datafile.close();
+			return true;
+		}
+
+		void add(const TodoItem& item)
+		{
+			TodoItem copy(item);
+			if (copy.id.empty())copy.id = NewId();
+			if (copy.created_at == 0)copy.created_at = copy.updated_at = GetSeconds();
+			items_.push_back(copy);
+		}
+		bool update(const TodoItem& item) 
+		{
+			for (auto& it : items_)
+				if (it.id == item.id)
+				{
+					it = item;
+					it.updated_at = GetSeconds();
+					return true;
+				}
+			return false;
+		}
+		bool remove(const std::string& id)
+		{
+			for (auto it = items_.begin(); it != items_.end(); ++it)
+			{
+				if (it->id == id)
+				{
+					items_.erase(it);
+					return true;
+				}
+			}
+			return false;
+		}
+		std::optional<TodoItem> find(const std::string& id) const
+		{
+			for (const auto& it : items_)
+				if (it.id == id)return it;
+			return std::nullopt;
+		}
+
+		std::vector<TodoItem> query(kFilter filter, int64_t now) const
+		{
+			std::vector<TodoItem> out;
+			out.reserve(items_.size());
+
+			for (const auto& item : items_)
+				switch (filter)
+				{
+					case kFilter::Active:
+						if (!item.completed && !item.overdue_ack)out.push_back(item);
+						break;
+					case kFilter::Completed:
+						if (item.completed)out.push_back(item);
+						break;
+					case kFilter::Overdue:
+						if (IsOverdue(item, now))out.push_back(item);
+						break;
+					case kFilter::All:
+						out.push_back(item);
+						break;
+				}
+			return SortByPriority(out, now);
+		}
+
+		const std::vector<TodoItem>& getItems() const { return items_; }
+
+	private:
+		std::string path_;
+		std::vector<TodoItem> items_;
+	};
+
+	// 过滤模式名 → 中文显示名（供 UI 使用）
+	inline const char* FilterName(kFilter f)
+	{
+		switch (f)
+		{
+			case kFilter::Active: return "进行中";
+			case kFilter::Completed: return "已完成";
+			case kFilter::Overdue: return "已过期";
+			case kFilter::All: return "全部";
+		}
+		return "进行中";
+	}
+}
