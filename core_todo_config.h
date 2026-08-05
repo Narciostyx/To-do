@@ -62,7 +62,15 @@ namespace todo::core
 		auto getAttr(const std::string& attr) { return content_.value(attr, nlohmann::json{}); }
 
 	private:
-		const std::string path_ = ".\\config.json";
+		// 配置文件固定放在 exe 所在目录（绝对路径）
+		static std::string GetExeDirConfigPath()
+		{
+			std::wstring dir = GetExePath();
+			const size_t pos = dir.find_last_of(L"\\/");
+			if (pos != std::wstring::npos) dir = dir.substr(0, pos + 1);
+			return WcharToUtf8(dir + L"config.json");
+		}
+		const std::string path_ = GetExeDirConfigPath();
 		nlohmann::json content_;
 
 		std::string version_ = "1.0.0";
