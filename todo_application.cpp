@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "todo_application.h"
 
+#include <shellapi.h>  // ShellExecuteW（预览外部链接）
+
 #include "util_todo_autostart.h"
 #include "util_todo_markdown.h"
 
@@ -126,6 +128,18 @@ namespace todo
         if (!msg.is_object() || !msg.contains("type") || !msg["type"].is_string())
             return;
         const std::string type = msg["type"].get<std::string>();
+
+        if (type == "openExternal")
+        {
+            // 预览链接：用系统默认浏览器打开（不允许在 WebView 内跳转）
+            const std::string url = msg.value("url", "");
+            if (!url.empty())
+            {
+                std::wstring wurl = todo::core::Utf8ToWchar(url);
+                ShellExecuteW(nullptr, L"open", wurl.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            }
+            return;
+        }
 
         if (type == "init")
         {
