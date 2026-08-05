@@ -25,31 +25,27 @@ namespace todo::util
     inline const wchar_t* kMainWindowClass = L"TodoMainWindow";
     // 自定义消息：二次启动通知主实例（wParam 为启动意图）
     inline constexpr UINT kSecondInstanceMsg = WM_APP + 1;
-    // 启动意图
-    enum class LaunchIntent : UINT_PTR
-    {
-        Show,       // 显示/恢复窗口（默认）
-        ShowDetail, // 切到详细视图并显示
-    };
 
-    // 尝试获取单实例；若已有实例运行则转发意图并返回 false（调用方应退出）。
-    // intent 只在"已存在实例"时通过消息转发。
-    inline bool AcquireSingleInstance(LaunchIntent intent)
+    // 尝试获取单实例；若已有实例运行则返回 false（调用方应退出）。
+    // silent=true 时不打扰已有实例（静默启动直接退出）；
+    // 否则转发"显示窗口"消息并恢复已有实例的窗口。
+    inline bool AcquireSingleInstance(bool silent = false)
     {
         // CreateMutex 在互斥体已存在时返回 ERROR_ALREADY_EXISTS
         g_mutex = CreateMutexW(nullptr, TRUE, kMutexName);
         if (!g_mutex) return false;
         if (GetLastError() == ERROR_ALREADY_EXISTS)
         {
-            // 已有实例：转发意图
-            HWND hwnd = FindWindowW(kMainWindowClass, nullptr);
-            if (hwnd)
+            if (!silent)
             {
-                PostMessageW(hwnd, kSecondInstanceMsg,
-                    static_cast<WPARAM>( intent ), 0);
-                // 确保窗口可见
-                if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
-                SetForegroundWindow(hwnd);
+                // 已有实例：转发"显示窗口"并恢复
+                HWND hwnd = FindWindowW(kMainWindowClass, nullptr);
+                if (hwnd)
+                {
+                    PostMessageW(hwnd, kSecondInstanceMsg, 0, 0);
+                    if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+                    SetForegroundWindow(hwnd);
+                }
             }
             CloseHandle(g_mutex);
             g_mutex = nullptr;
