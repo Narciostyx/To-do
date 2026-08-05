@@ -40,7 +40,7 @@ namespace todo
         TodoRepository& repo() { return repo_; }
         const ViewController& views() const { return views_; }
 
-        // 处理来自页面的 JSON 消息（见 ARCHITECTURE.md 第 9 节协议）
+        // 处理来自页面的 JSON 消息
         void HandleWebMessage(const std::string& msg_json);
 
         // 每分钟定时器（UI 层 WM_TIMER 调用）
