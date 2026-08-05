@@ -95,9 +95,12 @@ namespace todo::ui
             y = ( work.bottom - height ) / 2;
         }
 
+        // 无边框窗口：隐藏系统标题栏/最小化/最大化/关闭按钮，
+        // 由页面内自定义标题栏（.titlebar）提供这些功能；
+        // WS_EX_APPWINDOW 保证任务栏有按钮。
         hwnd_ = CreateWindowExW(
-            0, kMainWindowClass, L"To-do",
-            WS_OVERLAPPEDWINDOW, x, y, width, height,
+            WS_EX_APPWINDOW, kMainWindowClass, L"To-do",
+            WS_POPUP, x, y, width, height,
             nullptr, nullptr, GetModuleHandleW(nullptr), this);
         if (!hwnd_) return false;
 
@@ -149,6 +152,44 @@ namespace todo::ui
             });
     }
 
+    void MainWindow::HandleWindowControl(const std::string& json_text)
+    {
+        try
+        {
+            auto msg = nlohmann::json::parse(json_text);
+            const std::string action = msg.value("action", "");
+            if (action == "minimize")
+            {
+                ShowWindow(hwnd_, SW_MINIMIZE);
+            }
+            else if (action == "maximize")
+            {
+                if (IsZoomed(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
+                else ShowWindow(hwnd_, SW_MAXIMIZE);
+            }
+            else if (action == "close")
+            {
+                PostMessageW(hwnd_, WM_CLOSE, 0, 0);  // 与系统关闭一致：隐藏到托盘
+            }
+            else if (action == "moveBy")
+            {
+                // drag: move window by delta (per-frame from JS titlebar)
+                const int dx = msg.value("dx", 0);
+                const int dy = msg.value("dy", 0);
+                if (dx || dy)
+                {
+                    RECT r;
+                    GetWindowRect(hwnd_, &r);
+                    SetWindowPos(hwnd_, nullptr, r.left + dx, r.top + dy, 0, 0,
+                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+            }
+        }
+        catch (...)
+        {
+        }
+    }
+
     void MainWindow::ApplyViewMode()
     {
         const auto& vc = app_.views();
@@ -163,14 +204,10 @@ namespace todo::ui
         NavigateCurrentPage();
     }
 
-    void MainWindow::HandleSecondInstance(UINT_PTR intent)
+    void MainWindow::HandleSecondInstance()
     {
         ShowWindow(hwnd_, SW_RESTORE);
         SetForegroundWindow(hwnd_);
-        if (intent == static_cast<UINT_PTR>( LaunchIntent::ShowDetail ))
-        {
-            app_.SetViewMode(ViewMode::Detail);  // 二次启动带 --detail 时切详细视图
-        }
     }
 
     bool MainWindow::AddTrayIcon()
@@ -278,6 +315,18 @@ namespace todo::ui
                 win->hwnd_ = hwnd;
                 return TRUE;
             }
+            case WM_GETMINMAXINFO:
+            {
+                // 无边框窗口：最大化限制在工作区（不遮任务栏）
+                auto* mmi = reinterpret_cast<MINMAXINFO*>( lp );
+                RECT work;
+                SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+                mmi->ptMaxPosition.x = work.left;
+                mmi->ptMaxPosition.y = work.top;
+                mmi->ptMaxSize.x = work.right - work.left;
+                mmi->ptMaxSize.y = work.bottom - work.top;
+                return 0;
+            }
             case WM_SIZE:
                 if (self && wp != SIZE_MINIMIZED)
                 {
@@ -305,7 +354,15 @@ namespace todo::ui
                     std::string utf8(n > 0 ? n - 1 : 0, '\0');
                     WideCharToMultiByte(CP_UTF8, 0, msg->c_str(), -1,
                         utf8.data(), n, nullptr, nullptr);
-                    self->app_.HandleWebMessage(utf8);
+                    // 页面自定义标题栏的窗口控制消息在此拦截（UI 线程处理）
+                    if (utf8.find("windowControl") != std::string::npos)
+                    {
+                        self->HandleWindowControl(utf8);
+                    }
+                    else
+                    {
+                        self->app_.HandleWebMessage(utf8);
+                    }
                 }
                 delete msg;
                 return 0;
@@ -363,7 +420,7 @@ namespace todo::ui
                 }
                 return 0;
             case kSecondInstanceMsg:
-                if (self) self->HandleSecondInstance(wp);
+                if (self) self->HandleSecondInstance();
                 return 0;
             case WM_CLOSE:
                 // 关闭按钮：最小化到托盘（进程常驻，通知照常）
