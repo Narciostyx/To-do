@@ -248,8 +248,9 @@ namespace todo::util
                     }
                 };
 
-            for (const auto& line : lines)
+            for (size_t line_idx = 0; line_idx < lines.size(); ++line_idx)
             {
+                const auto& line = lines[line_idx];
                 ListItemInfo li = ParseListItem(line);
                 if (li.is_list)
                 {
@@ -265,7 +266,7 @@ namespace todo::util
                     out << "<li>";
                     if (li.is_task)
                     {
-                        out << "<input type=\"checkbox\" disabled"
+                        out << "<input type=\"checkbox\" data-line=\"" << line_idx << "\""
                             << ( li.task_checked ? " checked" : "" ) << "/> ";
                     }
                     out << InlineRange(li.content) << "</li>\n";
