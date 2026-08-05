@@ -14,13 +14,6 @@ namespace todo::util
 		inline const wchar_t kRunKeyPath[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 		inline const wchar_t kValueName[] = L"To-do";
 	}
-	// 获取当前可执行文件的完整路径
-	inline std::wstring GetExePath()
-	{
-		wchar_t buf[MAX_PATH]{ };
-		GetModuleFileName(nullptr, buf, MAX_PATH);
-		return buf;
-	}
 	// 检查当前是否设置自启动
 	inline bool IsAutostartEnabled()
 	{
@@ -35,8 +28,9 @@ namespace todo::util
 			reinterpret_cast<LPBYTE>( buf ), &size);
 		RegCloseKey(key);
 		if (rc != ERROR_SUCCESS || type != REG_SZ) return false;
-		std::wstring expected = L"\"" + GetExePath() + L"\"";
-		return ( expected == buf );
+		// 兼容两种注册值：旧的裸路径与新的带 --silent（静默启动）
+		std::wstring exe_quoted = L"\"" + GetExePath() + L"\"";
+		return  ( exe_quoted + L" --silent" ) == buf;
 	}
 	// 设置自启动
 	inline bool SetAutostart(bool enable)
@@ -49,7 +43,8 @@ namespace todo::util
 		LONG rc;
 		if (enable)
 		{
-			std::wstring cmd = L"\"" + GetExePath() + L"\"";
+			// 开机自启动使用静默模式：不弹窗、后台驻留托盘
+			std::wstring cmd = L"\"" + GetExePath() + L"\" --silent";
 			rc = RegSetValueExW(key, kValueName, 0, REG_SZ,
 				reinterpret_cast<const BYTE*>( cmd.c_str() ),
 				static_cast<DWORD>( ( cmd.size() + 1 ) * sizeof(wchar_t) ));
