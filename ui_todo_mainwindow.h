@@ -36,6 +36,11 @@ namespace todo::ui
         // 页面自定义标题栏按钮消息（windowControl: minimize/maximize/close）
         void HandleWindowControl(const std::string& json_text);
 
+        // 无边框窗口圆角（Win11 DWM + SetWindowRgn 兜底）
+        void ApplyRoundCorners(int width, int height);
+        // 窗口尺寸变化时更新圆角区域（最大化变直角）
+        void UpdateCornerRgn(int width, int height);
+
     private:
         // 注册窗口类（只注册一次）
         static bool RegisterClass();

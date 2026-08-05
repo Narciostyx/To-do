@@ -109,6 +109,7 @@ namespace todo::ui
         // 避免后续 CreateController/Resize/Navigate 跑在后台 STA 线程。
         PostMessageW(hwnd_, kInitWebViewMsg, 0, 0);
 
+        ApplyRoundCorners(width, height);  // 无边框窗口圆角
         AddTrayIcon();
         // 每分钟定时器：提醒检查
         SetTimer(hwnd_, kTimerReminder, kTimerIntervalMs, nullptr);
@@ -208,6 +209,35 @@ namespace todo::ui
     {
         ShowWindow(hwnd_, SW_RESTORE);
         SetForegroundWindow(hwnd_);
+    }
+
+    void MainWindow::ApplyRoundCorners(int width, int height)
+    {
+        // Win11+：DWM 平滑圆角（DWMWA_WINDOW_CORNER_PREFERENCE = 33，ROUND = 2）
+        if (HMODULE dwm = LoadLibraryW(L"dwmapi.dll"))
+        {
+            using Fn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+            if (auto fn = reinterpret_cast<Fn>( GetProcAddress(dwm, "DwmSetWindowAttribute") ))
+            {
+                const DWORD pref = 2;
+                fn(hwnd_, 33, &pref, sizeof(pref));
+            }
+        }
+        // 物理裁剪圆角（所有 Windows 版本兜底；最大化时由 UpdateCornerRgn 变直角）
+        UpdateCornerRgn(width, height);
+    }
+
+    void MainWindow::UpdateCornerRgn(int width, int height)
+    {
+        if (IsZoomed(hwnd_))
+        {
+            SetWindowRgn(hwnd_, nullptr, TRUE);  // 最大化用直角（贴满工作区）
+            return;
+        }
+        constexpr int kCornerRadius = 12;
+        HRGN rgn = CreateRoundRectRgn(0, 0, width + 1, height + 1,
+            kCornerRadius, kCornerRadius);
+        SetWindowRgn(hwnd_, rgn, TRUE);
     }
 
     bool MainWindow::AddTrayIcon()
@@ -332,6 +362,8 @@ namespace todo::ui
                 {
                     // WebView 跟随窗口尺寸
                     self->webview_.Resize(LOWORD(lp), HIWORD(lp));
+                    // 圆角跟随窗口尺寸（最大化时直角）
+                    self->UpdateCornerRgn(LOWORD(lp), HIWORD(lp));
                 }
                 return 0;
             case WM_TIMER:
