@@ -31,7 +31,10 @@ namespace todo::ui
         static int RunMessageLoop();
 
         // 单实例消息处理（kSecondInstanceMsg 由 WindowProc 调）
-        void HandleSecondInstance(UINT_PTR intent);
+        void HandleSecondInstance();
+
+        // 页面自定义标题栏按钮消息（windowControl: minimize/maximize/close）
+        void HandleWindowControl(const std::string& json_text);
 
     private:
         // 注册窗口类（只注册一次）
