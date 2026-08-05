@@ -151,6 +151,31 @@ namespace todo::ui
                                         .Get(),
                                         &msg_token);
 
+                                    // 注册导航拦截：禁止在 WebView 内跳转到外部地址。
+                                    // （预览里的链接不应改变当前页面；外部链接由系统浏览器打开）
+                                    EventRegistrationToken nav_token{};
+                                    core->add_NavigationStarting(
+                                        Callback<ICoreWebView2NavigationStartingEventHandler>(
+                                            [](ICoreWebView2*,
+                                                ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT
+                                            {
+                                                LPWSTR uri = nullptr;
+                                                if (SUCCEEDED(args->get_Uri(&uri)) && uri)
+                                                {
+                                                    std::wstring u(uri);
+                                                    CoTaskMemFree(uri);
+                                                    const std::wstring prefix =
+                                                        std::wstring(L"https://") + kHostName;
+                                                    if (u.rfind(prefix, 0) != 0)
+                                                    {
+                                                        args->put_Cancel(TRUE);  // 非本应用页面一律取消
+                                                    }
+                                                }
+                                                return S_OK;
+                                            })
+                                        .Get(),
+                                        &nav_token);
+
                                     // 尺寸跟随父窗口
                                     Resize(0, 0);
                                     environment_ready_ = true;
