@@ -11,9 +11,7 @@ namespace todo
 {
     inline std::wstring FindWebRoot()
     {
-        wchar_t buf[MAX_PATH] = {};
-        GetModuleFileNameW(nullptr, buf, MAX_PATH);
-        std::wstring dir = buf;
+        std::wstring dir = GetExePath();
         auto pos = dir.find_last_of(L"\\/");
         dir = pos == std::wstring::npos ? L"." : dir.substr(0, pos);
 
