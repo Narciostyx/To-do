@@ -44,18 +44,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     }
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    bool want_detail = false;
+    bool silent = false;
     for (int i = 1; i < argc; ++i)
     {
-        if (wcscmp(argv[i], L"--detail") == 0) want_detail = true;
-        // --autostart 仅作标记，行为与手动启动一致（默认简洁视图）
+        // --silent：静默启动（开机自启动用），不显示主窗口，后台驻留托盘
+        if (wcscmp(argv[i], L"--silent") == 0) silent = true;
     }
     if (argv) LocalFree(argv);
 
-    // ---- 单实例：已有实例则转发意图（显示/切详细）并退出 ----
-    todo::LaunchIntent intent = want_detail ? todo::LaunchIntent::ShowDetail
-        : todo::LaunchIntent::Show;
-    if (!todo::AcquireSingleInstance(intent)) return 0;
+    // ---- 单实例：已有实例则转发"显示"（静默启动不打扰）并退出 ----
+    if (!todo::AcquireSingleInstance(silent)) return 0;
 
     // ---- COM 初始化（WebView2 环境创建需要） ----
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -86,7 +84,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         ThrowErrorAndExit(e);
     }
 
-    ShowWindow(win.hwnd(), SW_SHOW);
+    // 静默启动：创建窗口但不显示，驻留托盘；普通启动正常显示
+    ShowWindow(win.hwnd(), silent ? SW_HIDE : SW_SHOW);
 
     // ---- 消息循环 ----
     const int rc = todo::ui::MainWindow::RunMessageLoop();
