@@ -248,3 +248,77 @@ main {
 .actions #btn-ack { display: none; }
 
 .hidden { display: none !important; }
+
+/* ========== 自定义标题栏（无边框窗口） ========== */
+.titlebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(180deg, #2e3240, #262a36);
+    border-bottom: 1px solid var(--border);
+    z-index: 100;
+    -webkit-app-region: drag;   /* WebView2/Chromium：按住可拖动窗口 */
+    user-select: none;
+}
+
+.tb-title {
+    padding-left: 14px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* 标题前的小圆点装饰 */
+.tb-title::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 6px rgba(79, 140, 255, 0.55);
+}
+
+.tb-controls {
+    display: flex;
+    height: 100%;
+}
+
+.tb-btn {
+    width: 46px;
+    height: 100%;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+    -webkit-app-region: no-drag;  /* 按钮区域可点击 */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, color 0.15s;
+}
+
+.tb-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+}
+
+.tb-close:hover {
+    background: #e81123;
+    color: #fff;
+}
+
+/* 无边框窗口：内容区让出标题栏高度 */
+body {
+    padding-top: 34px;
+}

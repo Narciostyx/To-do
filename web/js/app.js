@@ -84,5 +84,66 @@ function renderList(el, items, emptyText) {
     });
 }
 
+/* ---------- 自定义标题栏（无边框窗口） ---------- */
+/**
+ * 绑定标题栏：拖动窗口 + 按钮（最小化/最大化/关闭）+ 双击最大化。
+ * 说明：WebView2 对 -webkit-app-region: drag 支持不完整，拖动用 JS
+ * 增量位移方案（mousedown 记录起点 → mousemove 发 moveBy → C++ SetWindowPos）。
+ */
+function setupTitlebar(root) {
+    const bar = root.querySelector(".titlebar");
+    if (!bar) return;
+
+    // 按钮：最小化/最大化/关闭
+    bar.querySelectorAll(".tb-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            send({ type: "windowControl", action: btn.dataset.act });
+        });
+    });
+
+    // ---- 拖动窗口（JS 增量位移 + rAF 节流） ----
+    let dragState = null;   // 非空 = 正在按住标题栏
+    let rafId = 0;
+    let pendingMove = null;
+
+    function flushMove() {
+        rafId = 0;
+        if (pendingMove) {
+            send({ type: "windowControl", action: "moveBy", dx: pendingMove.dx, dy: pendingMove.dy });
+            pendingMove = null;
+        }
+    }
+
+    bar.addEventListener("mousedown", (e) => {
+        if (e.target.closest(".tb-btn")) return;   // 按钮区域不拖动
+        dragState = { x: e.screenX, y: e.screenY };
+        e.preventDefault();
+    });
+    window.addEventListener("mousemove", (e) => {
+        if (!dragState) return;
+        const dx = e.screenX - dragState.x;
+        const dy = e.screenY - dragState.y;
+        if (dx || dy) {
+            dragState.x = e.screenX;
+            dragState.y = e.screenY;
+            pendingMove = { dx, dy };
+            if (!rafId) rafId = requestAnimationFrame(flushMove);
+        }
+    });
+    window.addEventListener("mouseup", () => {
+        dragState = null;
+    });
+
+    // 双击标题栏空白区 → 最大化/还原
+    bar.addEventListener("dblclick", (e) => {
+        if (!e.target.closest(".tb-btn")) {
+            send({ type: "windowControl", action: "maximize" });
+        }
+    });
+}
+
 /* 页面就绪后通知 C++（触发 init 流程，C++ 会推回 view + items） */
-document.addEventListener("DOMContentLoaded", () => send({ type: "init" }));
+document.addEventListener("DOMContentLoaded", () => {
+    setupTitlebar(document);
+    send({ type: "init" });
+});
