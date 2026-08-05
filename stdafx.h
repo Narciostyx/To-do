@@ -76,5 +76,11 @@ namespace todo::core
 			return v[key].get<bool>();
 		return def;
 	}
-
+	// 获取当前可执行文件的完整路径
+	inline std::wstring GetExePath()
+	{
+		wchar_t buf[MAX_PATH]{ };
+		GetModuleFileName(nullptr, buf, MAX_PATH);
+		return buf;
+	}
 }
