@@ -22,7 +22,7 @@ namespace todo::core
 			if (!std::filesystem::exists(path_))
 			{
 				std::ofstream datafile(path_);
-				datafile << "{}";
+				datafile << BuildSampleData();
 				if (!datafile.is_open())
 					throw Error("无法在目标目录创建数据文件，请检查权限或重试");
 				datafile.close();
@@ -140,6 +140,50 @@ namespace todo::core
 		const std::vector<TodoItem>& getItems() const { return items_; }
 
 	private:
+		// 首次创建数据文件时写入的示例使用范本：
+		// 一条已过期的待确认事项，演示本程序支持的 Markdown 语法。
+		static nlohmann::json BuildSampleData()
+		{
+			const int64_t now = GetSeconds();
+			const std::string content =
+				"欢迎使用 To-do！这是一条**示例事项**（已过期），用于演示支持的 Markdown 语法：\n"
+				"\n"
+				"**粗体** 与 *斜体* 与 ***粗斜体***\n"
+				"\n"
+				"- 无序列表项 A\n"
+				"- 无序列表项 B\n"
+				"\n"
+				"1. 有序列表项 一\n"
+				"2. 有序列表项 二\n"
+				"\n"
+				"- [x] 已完成的任务清单\n"
+				"- [ ] 未完成的任务清单\n"
+				"\n"
+				"行内链接：[打开示例页面](https://example.com)\n"
+				"\n"
+				"多行段落的第一行\n"
+				"第二行（预览中显示为换行）\n"
+				"\n"
+				"点按右上角「确认过期」或删除本示例后，即可开始使用。";
+			return nlohmann::json{
+				{"items", nlohmann::json::array({
+					nlohmann::json{
+						{"id", "sample-welcome-001"},
+						{"title", "欢迎使用 To-do（示例 · 已过期待确认）"},
+						{"content", content},
+						{"user_priority", 3},
+						{"due_at", now - 86400},
+						{"created_at", now},
+						{"updated_at", now},
+						{"completed", false},
+						{"overdue_ack", false},
+						{"notified_1d", true},
+						{"notified_1h", true},
+					}
+				})}
+			};
+		}
+
 		std::string path_;
 		std::vector<TodoItem> items_;
 	};
