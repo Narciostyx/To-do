@@ -37,7 +37,8 @@ namespace todo::ui
             wchar_t buf[600];
             swprintf_s(buf,
                 L"WebView2 初始化失败（%s）\n"
-                L"错误码：0x%08lX\n\n",
+                L"错误码：0x%08lX\n"
+                L"请检查是否已经安装WebView2\n",
                 stage, static_cast<unsigned long>( hr ));
             MessageBoxW(nullptr, buf, L"To-do 错误", MB_OK | MB_ICONERROR);
             exit(-1);
