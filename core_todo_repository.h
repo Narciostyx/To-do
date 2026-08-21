@@ -141,7 +141,10 @@ namespace todo::core
 
 	private:
 		// 首次创建数据文件时写入的示例使用范本：
-		// 一条已过期的待确认事项，演示本程序支持的 Markdown 语法。
+		// 一条已过期的待确认事项（演示 Markdown 语法）+
+		// 一条每日重复类型事项（演示每日多时刻提醒）。
+		// 注意：每日示例的 next_remind_at 置 0，由 Application::Initialize 兜底初始化
+		// （repository 层不依赖 notifier 层，避免头文件循环包含）。
 		static nlohmann::json BuildSampleData()
 		{
 			const int64_t now = GetSeconds();
@@ -165,6 +168,11 @@ namespace todo::core
 				"第二行（预览中显示为换行）\n"
 				"\n"
 				"点按右上角「确认过期」或删除本示例后，即可开始使用。";
+			const std::string daily_content =
+				"每天 09:00 / 15:00 / 21:00 提醒喝水。\n"
+				"\n"
+				"**每日类型**会每天自动提醒，无需重新设置；\n"
+				"勾选完成后即停止提醒。";
 			return nlohmann::json{
 				{"items", nlohmann::json::array({
 					nlohmann::json{
@@ -179,6 +187,25 @@ namespace todo::core
 						{"overdue_ack", false},
 						{"notified_1d", true},
 						{"notified_1h", true},
+						{"repeat_type", "none"},
+						{"repeat_times", nlohmann::json::array()},
+						{"next_remind_at", 0},
+					},
+					nlohmann::json{
+						{"id", "sample-daily-001"},
+						{"title", "每日喝水（示例 · 每日重复提醒）"},
+						{"content", daily_content},
+						{"user_priority", 2},
+						{"due_at", 0},
+						{"created_at", now},
+						{"updated_at", now},
+						{"completed", false},
+						{"overdue_ack", false},
+						{"notified_1d", false},
+						{"notified_1h", false},
+						{"repeat_type", "daily"},
+						{"repeat_times", std::vector<std::string>{"09:00", "15:00", "21:00"}},
+						{"next_remind_at", 0},
 					}
 				})}
 			};
