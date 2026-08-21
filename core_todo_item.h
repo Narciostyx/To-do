@@ -27,6 +27,11 @@ namespace todo
 			bool        overdue_ack = false; // 过期是否已确认（确认后不置顶、不显示）
 			bool        notified_1d = false; // 已发送"提前 1 天"提醒
 			bool        notified_1h = false; // 已发送"提前 1 小时"提醒
+
+			// —— 重复提醒（可拓展：none / daily / weekly / ...）——
+			std::string repeat_type = "none";      // 重复类型："none"=一次性，"daily"=每日
+			std::vector<std::string> repeat_times; // 每日提醒时刻数组 "HH:MM"（仅 daily 有效，可多个）
+			int64_t     next_remind_at = 0;        // daily：下一次提醒的 Unix 秒（提醒后自动滚动到下一时刻）
 		};
 
 		inline std::string NewId()
@@ -56,6 +61,9 @@ namespace todo
 				{"overdue_ack", item.overdue_ack},
 				{"notified_1d", item.notified_1d},
 				{"notified_1h", item.notified_1h},
+				{"repeat_type", item.repeat_type},
+				{"repeat_times", item.repeat_times},
+				{"next_remind_at", item.next_remind_at},
 			};
 		}
 
@@ -74,6 +82,11 @@ namespace todo
 			item.overdue_ack = SafeBool(v, "overdue_ack", false);
 			item.notified_1d = SafeBool(v, "notified_1d", false);
 			item.notified_1h = SafeBool(v, "notified_1h", false);
+			item.repeat_type = SafeString(v, "repeat_type");
+			if (item.repeat_type.empty()) item.repeat_type = "none";
+			if (v.is_object() && v.contains("repeat_times") && v["repeat_times"].is_array())
+				item.repeat_times = v["repeat_times"].get<std::vector<std::string>>();
+			item.next_remind_at = SafeInt64(v, "next_remind_at");
 			return item;
 		}
 	}
