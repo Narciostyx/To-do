@@ -19,6 +19,21 @@ namespace todo
             OutputDebugStringA(( "Todo: data load failed: " +
                 std::string(e.what()) + "\n" ).c_str());
         }
+        // 每日任务排程兜底：示例数据/旧版本升级/手动编辑的数据中
+        // next_remind_at 可能为 0（表示未初始化），这里统一补算
+        const int64_t now = GetSeconds();
+        bool changed = false;
+        for (const auto& item : repo_.getItems())
+        {
+            if (item.repeat_type == "daily" && item.next_remind_at == 0)
+            {
+                TodoItem t = item;
+                t.next_remind_at = NextDailyRemind(t.repeat_times, now);
+                repo_.update(t);
+                changed = true;
+            }
+        }
+        if (changed) repo_.save();
     }
 
     void Application::Shutdown()
@@ -158,9 +173,13 @@ namespace todo
         {
             if (!msg.contains("item") || !msg["item"].is_object()) return;
             TodoItem t = FromJson(msg["item"]);
+            const int64_t now = GetSeconds();
             if (t.id.empty())
             {
-                repo_.add(t);  // 新建：生成 id、创建时间
+                // 新建：生成 id、创建时间；每日任务初始化下一次提醒时刻
+                if (t.repeat_type == "daily" && t.next_remind_at == 0)
+                    t.next_remind_at = NextDailyRemind(t.repeat_times, now);
+                repo_.add(t);
             }
             else
             {
@@ -170,6 +189,18 @@ namespace todo
                     t.created_at = existing->created_at;
                     t.notified_1d = existing->notified_1d;
                     t.notified_1h = existing->notified_1h;
+                    // 重复排程维护：类型/时刻变化才重排；未变化保留原排程（不打断已排好的提醒）
+                    if (t.repeat_type == "daily")
+                    {
+                        if (existing->repeat_type != "daily" || existing->repeat_times != t.repeat_times)
+                            t.next_remind_at = NextDailyRemind(t.repeat_times, now);
+                        else
+                            t.next_remind_at = existing->next_remind_at;
+                    }
+                    else
+                    {
+                        t.next_remind_at = 0;  // 非每日类型无排程
+                    }
                 }
                 repo_.update(t);
             }
