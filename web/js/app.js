@@ -52,17 +52,28 @@ function fmtDue(sec) {
     return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** 每日任务的提醒时刻文本（如 "每日 09:00 / 15:00 / 21:00"） */
+function fmtDaily(times) {
+    if (!times || !times.length) return "每日";
+    return "每日 " + times.join(" / ");
+}
+
 /** 渲染单个列表项（compact/detail 共用） */
 function itemHTML(item) {
     const overdue = item.overdue ? " overdue" : "";
     const done = item.completed ? " done" : "";
+    const daily = item.repeat_type === "daily";
     const name = item.title || "(无标题)";
     // 名称做 HTML 转义，防止内容注入
     const esc = name.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    return `<li class="item${overdue}${done}" data-id="${item.id}">
+    // 每日类型：显示每日时刻徽标；一次性：显示截止日期
+    const dueText = daily ? fmtDaily(item.repeat_times) : fmtDue(item.due_at);
+    const badge = daily ? '<span class="badge">每日</span>' : "";
+    return `<li class="item${overdue}${done}${daily ? " daily" : ""}" data-id="${item.id}">
         <span class="done-btn" title="标记完成"></span>
         <span class="name">${esc}</span>
-        <span class="due">${fmtDue(item.due_at)}</span>
+        ${badge}
+        <span class="due">${dueText}</span>
     </li>`;
 }
 

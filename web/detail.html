@@ -34,9 +34,20 @@
                 <input id="priority" type="range" min="0" max="5" step="1" value="0">
                 <span id="prioVal">0</span>
             </label>
-            <label>截止时间
+            <label>重复
+                <select id="repeat">
+                    <option value="none">无</option>
+                    <option value="daily">每日</option>
+                </select>
+            </label>
+            <label id="due-wrap">截止时间
                 <input id="due" type="datetime-local">
             </label>
+        </div>
+        <div id="repeat-editor" class="repeat-editor hidden">
+            <span class="re-label">每日提醒时刻</span>
+            <div id="repeat-times"></div>
+            <button id="btn-add-time" type="button">＋ 添加时间</button>
         </div>
         <div class="editor-tabs">
             <button id="tab-edit" class="active">编辑</button>
@@ -59,12 +70,62 @@
         const prioEl = document.getElementById("priority");
         const prioValEl = document.getElementById("prioVal");
         const dueEl = document.getElementById("due");
+        const dueWrapEl = document.getElementById("due-wrap");
+        const repeatEl = document.getElementById("repeat");
+        const repeatEditorEl = document.getElementById("repeat-editor");
+        const repeatTimesEl = document.getElementById("repeat-times");
+        const btnAddTime = document.getElementById("btn-add-time");
         const contentEl = document.getElementById("content");
         const previewEl = document.getElementById("preview");
         const btnAck = document.getElementById("btn-ack");
 
         let currentId = "";       // 当前编辑的条目 id（空 = 新建）
         let currentFilter = "active";
+
+        /* ---------- 每日重复：时刻编辑器 ---------- */
+        // 创建一行时刻输入（t 为 "HH:MM" 或空串）
+        function appendTimeRow(t, disabled) {
+            const row = document.createElement("div");
+            row.className = "re-row";
+            const inp = document.createElement("input");
+            inp.type = "time";
+            inp.step = "60";
+            inp.value = t || "";
+            inp.disabled = !!disabled;
+            const del = document.createElement("button");
+            del.type = "button";
+            del.className = "re-del";
+            del.textContent = "✕";
+            del.disabled = !!disabled;
+            del.title = "删除该时刻";
+            del.addEventListener("click", () => { row.remove(); });
+            row.appendChild(inp);
+            row.appendChild(del);
+            repeatTimesEl.appendChild(row);
+        }
+
+        // 渲染时刻编辑器（times 为空时显示一个空行；disabled 时全部禁用）
+        function renderRepeatTimes(times, disabled) {
+            repeatTimesEl.innerHTML = "";
+            const list = (times && times.length) ? times : [""];
+            list.forEach((t) => appendTimeRow(t, disabled));
+        }
+
+        // 重复类型切换：每日 → 隐藏截止时间、显示时刻编辑器
+        function applyRepeatMode() {
+            const daily = repeatEl.value === "daily";
+            dueWrapEl.style.display = daily ? "none" : "";
+            repeatEditorEl.classList.toggle("hidden", !daily);
+        }
+        repeatEl.addEventListener("change", () => {
+            applyRepeatMode();
+            if (repeatEl.value === "daily" && repeatTimesEl.children.length === 0) {
+                appendTimeRow("", repeatEl.disabled);
+            }
+        });
+        btnAddTime.addEventListener("click", () => {
+            appendTimeRow("", repeatEl.disabled);  // 追加一行
+        });
 
         /* ---------- 列表 ---------- */
         // 过滤 tab 切换
@@ -100,14 +161,30 @@
         // 从后端 item 填充表单
         function fillForm(item) {
             currentId = item ? item.id : "";
+            // 已完成 / 已过期 / 已确认过期的条目只读（不允许再修改）
+            const locked = !!(item && (item.completed || item.overdue || item.overdue_ack));
             titleEl.value = item ? item.title || "" : "";
             prioEl.value = item ? item.user_priority : 0;
             prioValEl.textContent = prioEl.value;
-            dueEl.value = secondsToLocalInput(item ? item.due_at : 0);
+            // 重复类型：每日任务无截止时间，改用时刻编辑器
+            const daily = !!(item && item.repeat_type === "daily");
+            repeatEl.value = daily ? "daily" : "none";
+            applyRepeatMode();
+            dueEl.value = secondsToLocalInput(item && !daily ? item.due_at : 0);
+            renderRepeatTimes(daily ? (item.repeat_times || []) : [""], locked);
             contentEl.value = item ? item.content || "" : "";
             switchEditor("edit");
-            // 过期未确认 → 显示"确认过期"按钮
-            btnAck.style.display = item && item.overdue ? "inline-block" : "none";
+            // 只读：禁用输入与保存按钮
+            titleEl.disabled = locked;
+            contentEl.disabled = locked;
+            prioEl.disabled = locked;
+            dueEl.disabled = locked;
+            repeatEl.disabled = locked;
+            btnAddTime.disabled = locked;
+            document.getElementById("btn-save").disabled = locked;
+            document.getElementById("btn-save").title = locked ? "已过期/已确认的事项不可修改" : "";
+            // 过期且未确认 → 显示"确认过期"按钮
+            btnAck.style.display = item && item.overdue && !item.overdue_ack ? "inline-block" : "none";
         }
 
         // 编辑 / 预览 切换
@@ -127,12 +204,21 @@
 
         // 当前编辑的条目打包
         function currentItem() {
+            const daily = repeatEl.value === "daily";
+            const times = [];
+            if (daily) {
+                repeatTimesEl.querySelectorAll('input[type="time"]').forEach((inp) => {
+                    if (inp.value) times.push(inp.value);
+                });
+            }
             return {
                 id: currentId,
                 title: titleEl.value.trim(),
                 content: contentEl.value,
                 user_priority: Number(prioEl.value),
-                due_at: localInputToSeconds(dueEl.value),
+                due_at: daily ? 0 : localInputToSeconds(dueEl.value),
+                repeat_type: daily ? "daily" : "none",
+                repeat_times: times,
             };
         }
 
@@ -161,7 +247,9 @@
         /* ---------- 消息处理 ---------- */
         onMsg((msg) => {
             if (msg.type === "view") {
-                // 视图初始化：若有目标条目 id（从简洁视图点进来）则等待 openItem
+                // 每次进入详细视图都置空为"新建"状态
+                // （从列表点条目时，后续 openItem 消息会再填充）
+                fillForm(null);
             } else if (msg.type === "items") {
                 renderList(listEl, msg.items, "暂无事项");
                 // 若当前 tab 与推送的 filter 不符，重新拉取（后端默认推 active）
@@ -174,6 +262,38 @@
             } else if (msg.type === "renderMd") {
                 // 后端渲染 markdown 结果（预览）
                 previewEl.innerHTML = msg.html || "";
+            }
+        });
+
+        /* ---------- 预览交互 ---------- */
+        // 左键点击链接：阻止跳转（不允许在 WebView 内导航）
+        previewEl.addEventListener("click", (e) => {
+            const a = e.target.closest("a");
+            if (a) { e.preventDefault(); return; }
+            // 勾选任务清单 → 回写源码并保存（可互动）
+            if (e.target.matches('input[type="checkbox"]')) {
+                const line = parseInt(e.target.dataset.line, 10);
+                const lines = contentEl.value.split("\n");
+                if (line >= 0 && line < lines.length) {
+                    const m = lines[line].match(/^(\s*[-*+]\s+\[[ xX]\]\s*)(.*)$/);
+                    if (m) {
+                        const checked = /\[[xX]\]/.test(m[1]);
+                        lines[line] = m[1].replace(/\[[ xX]\]/, checked ? "[ ]" : "[x]") + m[2];
+                        contentEl.value = lines.join("\n");
+                        // 保存并重新渲染预览
+                        send({ type: "saveItem", item: currentItem() });
+                        switchEditor("prev");
+                    }
+                }
+                e.preventDefault();
+            }
+        });
+        // Ctrl+右键点击链接 → 通知 C++ 用系统默认浏览器打开
+        previewEl.addEventListener("contextmenu", (e) => {
+            const a = e.target.closest("a");
+            if (a && e.ctrlKey) {
+                e.preventDefault();
+                send({ type: "openExternal", url: a.href });
             }
         });
     </script>
