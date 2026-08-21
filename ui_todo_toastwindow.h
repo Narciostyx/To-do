@@ -49,7 +49,7 @@ namespace todo::ui
                     HDC mem = CreateCompatibleDC(hdc);
                     HBITMAP bmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
                     HGDIOBJ old = SelectObject(mem, bmp);
-                    SetBkColor(mem, RGB(40, 42, 54));
+                    SetBkColor(mem, RGB(217, 167, 44));  // 深黄面板 #D9A72C
                     ExtTextOutW(mem, 0, 0, ETO_OPAQUE, &rc, L"", 0, nullptr);
 
                     // 标题（加粗，亮色）
@@ -69,14 +69,14 @@ namespace todo::ui
                         GetWindowLongPtrW(hwnd, GWLP_USERDATA) );
                     if (data)
                     {
-                        SetTextColor(mem, RGB(255, 255, 255));
+                        SetTextColor(mem, RGB(255, 249, 235));  // 米白 #FFF9EB
                         HGDIOBJ of = SelectObject(mem, title_font);
                         RECT tr = { 12, 10, rc.right - 12, 34 };
                         DrawTextW(mem, data->title.c_str(), -1, &tr,
                             DT_SINGLELINE | DT_LEFT | DT_VCENTER |
                             DT_END_ELLIPSIS);
                         SelectObject(mem, body_font);
-                        SetTextColor(mem, RGB(190, 190, 200));
+                        SetTextColor(mem, RGB(240, 228, 196));  // 浅米 #F0E4C4
                         RECT br = { 12, 36, rc.right - 12, rc.bottom - 8 };
                         DrawTextW(mem, data->body.c_str(), -1, &br,
                             DT_LEFT | DT_TOP | DT_WORDBREAK | DT_END_ELLIPSIS);
