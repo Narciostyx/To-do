@@ -17,6 +17,7 @@
 #include <wrl/client.h>
 #include <wrl/event.h>
 #include <webview2.h>
+#include <ShlObj.h>  // SHGetKnownFolderPath（用户数据目录，不依赖环境变量）
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -43,6 +44,39 @@ namespace todo::ui
             MessageBoxW(nullptr, buf, L"To-do 错误", MB_OK | MB_ICONERROR);
             exit(-1);
         }
+
+        // Explicitly locate WebView2 runtime folder (EdgeWebView):
+        // this machine's Edge folder may be broken/missing files, which can
+        // stall the loader's auto lookup. Pin to EdgeWebView to bypass.
+        // Returns empty on failure (loader auto-lookup as fallback).
+        inline std::wstring FindWebView2RuntimeFolder()
+        {
+            const wchar_t* kRuntimeKey =
+                L"SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\"
+                L"{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+            HKEY key = nullptr;
+            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kRuntimeKey, 0, KEY_READ, &key) !=
+                ERROR_SUCCESS)
+                return L"";
+            wchar_t ver[64] = {};
+            DWORD size = sizeof(ver);
+            DWORD type = 0;
+            if (RegQueryValueExW(key, L"pv", nullptr, &type,
+                reinterpret_cast<LPBYTE>( ver ), &size) != ERROR_SUCCESS ||
+                type != REG_SZ)
+            {
+                RegCloseKey(key);
+                return L"";
+            }
+            RegCloseKey(key);
+            std::wstring folder =
+                L"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\" +
+                std::wstring(ver);
+            if (GetFileAttributesW(folder.c_str()) == INVALID_FILE_ATTRIBUTES)
+                return L"";
+            return folder;
+        }
+
     }
 
     class WebView
@@ -69,17 +103,28 @@ namespace todo::ui
             on_message_ = std::move(on_message);
             ready_ = std::move(ready);
 
-            // WebView2 用户数据目录固定到 %LOCALAPPDATA%\To-do\WebView2
-            std::wstring user_data = L"%LOCALAPPDATA%\\To-do\\WebView2";
-            wchar_t expanded[MAX_PATH] = {};
-            ExpandEnvironmentStringsW(user_data.c_str(), expanded, MAX_PATH);
+            // WebView2 用户数据目录：%LOCALAPPDATA%\To-do\WebView2
+            // 用 Known Folder API 获取，不依赖环境变量：开机自启早期
+            // %LOCALAPPDATA% 可能未设置，ExpandEnvironmentStringsW 会原样
+            // 返回字面路径 → WebView2 环境创建失败 → 白屏。
+            std::wstring user_data = L"\\To-do\\WebView2";
+            PWSTR local_appdata = nullptr;
+            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0,
+                nullptr, &local_appdata)))
+            {
+                user_data = std::wstring(local_appdata) + L"\\To-do\\WebView2";
+                CoTaskMemFree(local_appdata);
+            }
 
             // 异步创建环境；成功后在其回调中创建控制器（均在 UI 线程派发）
             // 注意参数顺序：(browserExecutableFolder, userDataFolder, options, handler)
-            // 第一个参数传 nullptr 用系统安装的 WebView2 Runtime，
-            // expanded（%LOCALAPPDATA%\To-do\WebView2）是用户数据目录。
+            // 显式指定 EdgeWebView 运行时目录（绕过本机可能损坏的 Edge 目录），
+            // 找不到时传 nullptr 交给 loader 自动查找兜底；
+            // user_data（%LOCALAPPDATA%\To-do\WebView2）是用户数据目录。
+            std::wstring browser_folder = FindWebView2RuntimeFolder();
             HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
-                nullptr, expanded, nullptr,
+                browser_folder.empty() ? nullptr : browser_folder.c_str(),
+                user_data.c_str(), nullptr,
                 Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
                     [this](HRESULT result, ICoreWebView2Environment* env) -> HRESULT
                     {
@@ -112,8 +157,9 @@ namespace todo::ui
                                     core->AddRef();
                                     webview_ = core.Get();
 
-                                    // 深色背景，避免加载时白屏闪烁
-                                    COREWEBVIEW2_COLOR bg = { 255, 34, 36, 44 };  // BGRA
+                                    // 米白纸面背景（与页面 --bg 一致），避免加载时闪烁
+                                    // COREWEBVIEW2_COLOR 字段顺序为 {A,R,G,B}：#FFF9E6
+                                    COREWEBVIEW2_COLOR bg = { 255, 255, 249, 230 };
                                     ComPtr<ICoreWebView2Controller2> ctrl2;
                                     if (SUCCEEDED(ctrl->QueryInterface(IID_PPV_ARGS(&ctrl2))))
                                     {
