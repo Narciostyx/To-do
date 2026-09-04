@@ -157,9 +157,9 @@ namespace todo::ui
                                     core->AddRef();
                                     webview_ = core.Get();
 
-                                    // 米白纸面背景（与页面 --bg 一致），避免加载时闪烁
-                                    // COREWEBVIEW2_COLOR 字段顺序为 {A,R,G,B}：#FFF9E6
-                                    COREWEBVIEW2_COLOR bg = { 255, 255, 249, 230 };
+                                    // 米黄纸面背景（与页面 --bg 一致），避免加载时闪烁
+                                    // COREWEBVIEW2_COLOR 字段顺序为 {A,R,G,B}：#FFF6DA
+                                    COREWEBVIEW2_COLOR bg = { 255, 255, 246, 218 };
                                     ComPtr<ICoreWebView2Controller2> ctrl2;
                                     if (SUCCEEDED(ctrl->QueryInterface(IID_PPV_ARGS(&ctrl2))))
                                     {
