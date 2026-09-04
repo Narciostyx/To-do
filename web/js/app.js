@@ -52,10 +52,10 @@ function fmtDue(sec) {
     return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** 每日任务的提醒时刻文本（如 "每日 09:00 / 15:00 / 21:00"） */
+/** 每日任务的提醒时刻文本（多个用 " / " 连接；"每日"语义由徽标承担） */
 function fmtDaily(times) {
-    if (!times || !times.length) return "每日";
-    return "每日 " + times.join(" / ");
+    if (!times || !times.length) return "未设时刻";
+    return times.join(" / ");
 }
 
 /** 渲染单个列表项（compact/detail 共用） */
